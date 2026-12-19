@@ -1,3 +1,4 @@
+import { MAX_QUANTITY } from './money';
 import { emptyDoc } from './model';
 import { DOC_VERSION, type Doc, type Item, type Lang, type Session, type Store, type View } from './types';
 
@@ -16,12 +17,16 @@ const hasOnly = (o: Obj, keys: string[]) => Object.keys(o).every((k) => keys.inc
 function validItem(v: unknown): v is Item {
   return (
     isObj(v) &&
-    hasOnly(v, ['id', 'name', 'priceCents', 'unconfirmed', 'createdAt', 'returnedAt']) &&
+    hasOnly(v, ['id', 'name', 'priceCents', 'quantity', 'unconfirmed', 'createdAt', 'returnedAt']) &&
     isId(v.id) &&
     isStr(v.name) &&
     v.name.length <= 500 &&
     (v.priceCents === null ||
       (Number.isSafeInteger(v.priceCents) && (v.priceCents as number) >= 0)) &&
+    typeof v.quantity === 'number' &&
+    v.quantity > 0 &&
+    v.quantity <= MAX_QUANTITY &&
+    Math.abs(v.quantity * 1000 - Math.round(v.quantity * 1000)) < 1e-6 &&
     typeof v.unconfirmed === 'boolean' &&
     isIso(v.createdAt) &&
     (v.returnedAt === null || isIso(v.returnedAt))

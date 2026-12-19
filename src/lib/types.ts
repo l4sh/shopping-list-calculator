@@ -5,8 +5,10 @@ export type View = { name: 'home' } | { name: 'session'; sessionId: string };
 export interface Item {
   id: string;
   name: string;
-  /** Integer cents; null when the item has no price. */
+  /** Unit price in integer cents; null when the item has no price. */
   priceCents: number | null;
+  /** How many units: greater than 0, at most three decimals (1.5 for 1.5 kg). */
+  quantity: number;
   unconfirmed: boolean;
   createdAt: string;
   returnedAt: string | null;

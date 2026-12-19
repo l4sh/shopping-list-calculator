@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCents, parsePrice } from '../src/lib/money';
+import { formatCents, formatQuantity, lineCents, parsePrice, parseQuantity } from '../src/lib/money';
 import {
   applyReturn,
   cartItems,
@@ -53,11 +53,40 @@ describe('parsePrice', () => {
   });
 });
 
+describe('quantity', () => {
+  it.each([
+    ['', 1],
+    ['3.5', 3.5],
+    ['2', 2],
+    ['1.5', 1.5],
+    ['1,5', 1.5],
+    ['0.125', 0.125],
+    [',5', 0.5],
+  ])('%j -> %j', (input, q) => expect(parseQuantity(input)).toEqual({ ok: true, quantity: q }));
+
+  it.each(['0', '0.000', '-1', 'abc', '1.2345', '10000', '1,000.5'])('rejects %j', (s) => {
+    expect(parseQuantity(s).ok).toBe(false);
+  });
+
+  it('multiplies price by quantity and rounds to the cent', () => {
+    expect(lineCents(199, 3)).toBe(597);
+    expect(lineCents(499, 1.5)).toBe(749); // 748.5 rounds half up
+    expect(lineCents(333, 0.1)).toBe(33);
+    expect(lineCents(null, 4)).toBe(0);
+  });
+
+  it('formats without trailing zeros', () => {
+    expect(formatQuantity(3.5)).toBe('3.5');
+    expect(formatQuantity(2)).toBe('2');
+    expect(formatQuantity(1234.125)).toBe('1234.125');
+  });
+});
+
 describe('formatCents', () => {
-  it('formats by language', () => {
-    expect(formatCents(123450, 'en')).toBe('1,234.50');
-    expect(formatCents(5, 'en')).toBe('0.05');
-    expect(formatCents(350, 'es')).toBe('3,50');
+  it('always uses a dot for decimals', () => {
+    expect(formatCents(123450)).toBe('1,234.50');
+    expect(formatCents(5)).toBe('0.05');
+    expect(formatCents(350)).toBe('3.50');
   });
 });
 
@@ -73,13 +102,20 @@ describe('items', () => {
     const s = createSession(emptyDoc('en'), t0);
     const r = commitDraft(s, ' Bread ', '', t0);
     expect(r.kind).toBe('added');
-    expect(s.items[0]).toMatchObject({ name: 'Bread', priceCents: null, unconfirmed: true });
+    expect(s.items[0]).toMatchObject({ name: 'Bread', priceCents: null, quantity: 1, unconfirmed: true });
   });
 
   it('accepts a price without a name', () => {
     const s = createSession(emptyDoc('en'), t0);
     commitDraft(s, '', '2.10', t0);
     expect(s.items[0]).toMatchObject({ name: '', priceCents: 210, unconfirmed: false });
+  });
+
+  it('saves a quantity', () => {
+    const s = createSession(emptyDoc('en'), t0);
+    commitDraft(s, 'Apples', '2.40', t0, '1,5');
+    expect(s.items[0]).toMatchObject({ priceCents: 240, quantity: 1.5 });
+    expect(commitDraft(s, 'Pears', '1', t0, '0').kind).toBe('invalid');
   });
 
   it('refuses an invalid price', () => {
@@ -109,7 +145,11 @@ describe('items', () => {
     expect(editItem(item, '', '')).toBe('reverted');
     expect(editItem(item, 'x', 'bad')).toBe('invalid');
     expect(editItem(item, 'Oat milk', '2.10')).toBe('unchanged');
-    expect(item).toMatchObject({ name: 'Oat milk', priceCents: 210 });
+    expect(editItem(item, 'Oat milk', '2.10', '3')).toBe('saved');
+    expect(item.quantity).toBe(3);
+    expect(editItem(item, 'Oat milk', '2.10', 'x')).toBe('invalid');
+    expect(item.quantity).toBe(3);
+    expect(item).toMatchObject({ name: 'Oat milk', priceCents: 210, quantity: 3 });
   });
 
   it('keeps the unconfirmed flag when a price is added later', () => {
@@ -125,7 +165,7 @@ describe('totals and returns', () => {
     const s = createSession(emptyDoc('en'), t0);
     commitDraft(s, 'a', '1.10', at(1));
     commitDraft(s, 'b', '', at(2));
-    commitDraft(s, 'c', '3', at(3));
+    commitDraft(s, 'c', '1.50', at(3), '2');
     commitDraft(s, 'd', '4.25', at(4));
     s.items[2].unconfirmed = true;
     return s;

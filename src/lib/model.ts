@@ -1,4 +1,4 @@
-import { parsePrice } from './money';
+import { lineCents, parsePrice, parseQuantity } from './money';
 import { DOC_VERSION, type Doc, type Item, type Lang, type Session, type Store } from './types';
 
 export const newId = (): string => crypto.randomUUID();
@@ -81,15 +81,23 @@ export const storeName = (doc: Doc, id: string | null): string | null =>
 export type CommitResult = { kind: 'empty' } | { kind: 'invalid' } | { kind: 'added'; item: Item };
 
 /** Turn the draft row into an item. Empty name and price save nothing. */
-export function commitDraft(session: Session, name: string, price: string, now: Date): CommitResult {
+export function commitDraft(
+  session: Session,
+  name: string,
+  price: string,
+  now: Date,
+  quantity = '',
+): CommitResult {
   const parsed = parsePrice(price);
-  if (!parsed.ok) return { kind: 'invalid' };
+  const qty = parseQuantity(quantity);
+  if (!parsed.ok || !qty.ok) return { kind: 'invalid' };
   const cleanName = name.trim();
   if (cleanName === '' && parsed.cents === null) return { kind: 'empty' };
   const item: Item = {
     id: newId(),
     name: cleanName,
     priceCents: parsed.cents,
+    quantity: qty.quantity,
     unconfirmed: parsed.cents === null,
     createdAt: now.toISOString(),
     returnedAt: null,
@@ -101,14 +109,18 @@ export function commitDraft(session: Session, name: string, price: string, now: 
 export type EditResult = 'saved' | 'unchanged' | 'invalid' | 'reverted';
 
 /** Apply an inline edit. Clearing both fields restores the previous values. */
-export function editItem(item: Item, name: string, price: string): EditResult {
+export function editItem(item: Item, name: string, price: string, quantity?: string): EditResult {
   const parsed = parsePrice(price);
-  if (!parsed.ok) return 'invalid';
+  const qty = quantity === undefined ? { ok: true as const, quantity: item.quantity } : parseQuantity(quantity);
+  if (!parsed.ok || !qty.ok) return 'invalid';
   const cleanName = name.trim();
   if (cleanName === '' && parsed.cents === null) return 'reverted';
-  if (cleanName === item.name && parsed.cents === item.priceCents) return 'unchanged';
+  if (cleanName === item.name && parsed.cents === item.priceCents && qty.quantity === item.quantity) {
+    return 'unchanged';
+  }
   item.name = cleanName;
   item.priceCents = parsed.cents;
+  item.quantity = qty.quantity;
   return 'saved';
 }
 
@@ -139,7 +151,9 @@ export const returnedItems = (s: Session): Item[] =>
     .filter((i) => i.returnedAt !== null)
     .sort((a, b) => b.returnedAt!.localeCompare(a.returnedAt!));
 
-const sum = (items: Item[]): number => items.reduce((t, i) => t + (i.priceCents ?? 0), 0);
+export const itemTotal = (i: Item): number => lineCents(i.priceCents, i.quantity);
+
+const sum = (items: Item[]): number => items.reduce((t, i) => t + itemTotal(i), 0);
 
 export interface Totals {
   cart: number;

@@ -1,5 +1,3 @@
-import type { Lang } from './types';
-
 /** Largest accepted price: 9,999,999.99. */
 export const MAX_CENTS = 999_999_999;
 
@@ -40,13 +38,29 @@ export function parsePrice(input: string): PriceParse {
   return { ok: true, cents };
 }
 
-const formatters = new Map<Lang, Intl.NumberFormat>();
+// Numbers always use a dot for decimals and a comma for thousands, in every UI language.
+const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const qty = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3, useGrouping: false });
 
-export function formatCents(cents: number, lang: Lang): string {
-  let f = formatters.get(lang);
-  if (!f) {
-    f = new Intl.NumberFormat(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    formatters.set(lang, f);
-  }
-  return f.format(cents / 100);
+export const formatCents = (cents: number): string => money.format(cents / 100);
+
+export const MAX_QUANTITY = 9999;
+
+export type QuantityParse = { ok: true; quantity: number } | { ok: false };
+
+/** Parse a quantity: `2`, `1.5`, `1,5`, `0.125`. Empty means 1. */
+export function parseQuantity(input: string): QuantityParse {
+  const s = input.replace(/\s+/g, '');
+  if (s === '') return { ok: true, quantity: 1 };
+  const m = /^([0-9]{0,4})(?:[.,]([0-9]{1,3}))?$/.exec(s);
+  if (!m || (m[1] === '' && m[2] === undefined)) return { ok: false };
+  const milli = Number(m[1] || '0') * 1000 + Number((m[2] ?? '').padEnd(3, '0') || '0');
+  if (milli <= 0 || milli > MAX_QUANTITY * 1000) return { ok: false };
+  return { ok: true, quantity: milli / 1000 };
 }
+
+/** Line total in cents: unit price times quantity, rounded to the cent. */
+export const lineCents = (priceCents: number | null, quantity: number): number =>
+  priceCents === null ? 0 : Math.round((priceCents * Math.round(quantity * 1000)) / 1000);
+
+export const formatQuantity = (q: number): string => qty.format(q);
