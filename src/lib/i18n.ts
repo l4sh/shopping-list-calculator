@@ -67,6 +67,12 @@ const en = {
   loadNewer:
     'The saved data comes from a newer version of the app. Nothing was changed. Close and reopen the app to update.',
   loadCorrupt: 'The saved data could not be read. A copy was kept and the app started empty.',
+  loadLocked:
+    'The saved data could not be read, and there is no room to keep a copy. Nothing was changed. Free up browser storage for this site and reopen the app.',
+  storageUnavailable:
+    'This browser does not allow the app to save data. You can use it, but nothing will be kept after closing.',
+  saveFailed: 'The last change could not be saved. Browser storage may be full. Export a copy to keep your data.',
+  importChanged: 'The data changed while the import was waiting. Nothing was imported. Try again.',
   unconfirmedCount: '{n} unconfirmed',
   withoutPriceCount: '{n} without price',
   itemCount: '{n} items',
@@ -143,6 +149,13 @@ const es: Record<Key, string> = {
   loadNewer:
     'Los datos guardados vienen de una versión más nueva de la app. No se cambió nada. Cierra y vuelve a abrir la app para actualizarla.',
   loadCorrupt: 'No se pudieron leer los datos guardados. Se guardó una copia y la app empezó vacía.',
+  loadLocked:
+    'No se pudieron leer los datos guardados y no hay espacio para guardar una copia. No se cambió nada. Libera espacio del navegador para este sitio y vuelve a abrir la app.',
+  storageUnavailable:
+    'Este navegador no permite que la app guarde datos. Puedes usarla, pero nada se conservará al cerrarla.',
+  saveFailed:
+    'No se pudo guardar el último cambio. El almacenamiento del navegador puede estar lleno. Exporta una copia para conservar tus datos.',
+  importChanged: 'Los datos cambiaron mientras la importación esperaba. No se importó nada. Inténtalo de nuevo.',
   unconfirmedCount: '{n} por confirmar',
   withoutPriceCount: '{n} sin precio',
   itemCount: '{n} artículos',

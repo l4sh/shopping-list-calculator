@@ -1,24 +1,60 @@
-import { defaultLang } from './model';
+import { defaultLang, emptyDoc } from './model';
 import { translate, type Key } from './i18n';
-import { load, save, STORAGE_KEY, validateDoc } from './storage';
+import { load, save, STORAGE_KEY, validateDoc, type LoadError } from './storage';
 import type { Doc, View } from './types';
 
-const initial = load(localStorage, defaultLang(navigator.languages ?? [navigator.language]), new Date());
+/** localStorage, or null when the browser refuses access (blocked site data, some private modes). */
+function getStorage(): Storage | null {
+  try {
+    const s = window.localStorage;
+    s.getItem(STORAGE_KEY);
+    return s;
+  } catch {
+    return null;
+  }
+}
 
-export const app = $state<{ doc: Doc; loadError: null | 'newer' | 'corrupt'; view: View }>({
+const storage = getStorage();
+const lang = defaultLang(navigator.languages ?? [navigator.language]);
+const initial: { doc: Doc; error: LoadError | 'unavailable' | null } = storage
+  ? load(storage, lang, new Date())
+  : { doc: emptyDoc(lang), error: 'unavailable' };
+
+export const app = $state<{
+  doc: Doc;
+  loadError: LoadError | 'unavailable' | null;
+  saveFailed: boolean;
+  view: View;
+}>({
   doc: initial.doc,
   loadError: initial.error,
+  saveFailed: false,
   view: { name: 'home' },
 });
+
+/** Data written by a newer app, or a broken document we could not set aside: never write. */
+export const isReadOnly = (): boolean => app.loadError === 'newer' || app.loadError === 'locked';
 
 /** Translate with the current language. */
 export const t = (key: Key, params?: Record<string, string | number>): string =>
   translate(app.doc.settings.lang, key, params);
 
-/** Write the document. Never overwrites data saved by a newer version of the app. */
-export function persist(): void {
-  if (app.loadError === 'newer') return;
-  save(localStorage, $state.snapshot(app.doc) as Doc);
+/** Write a document. Returns false, and flags the failure for the UI, when it could not be saved. */
+export function saveDoc(doc: Doc): boolean {
+  if (isReadOnly() || !storage) return false;
+  try {
+    save(storage, doc);
+    app.saveFailed = false;
+    return true;
+  } catch {
+    app.saveFailed = true;
+    return false;
+  }
+}
+
+/** Write the current document. */
+export function persist(): boolean {
+  return saveDoc($state.snapshot(app.doc) as Doc);
 }
 
 let askedForPersistence = false;
@@ -36,6 +72,8 @@ window.addEventListener('storage', (e) => {
   try {
     const v = validateDoc(JSON.parse(e.newValue));
     if (v.ok) app.doc = v.doc;
+    // A newer version of the app wrote this: stop writing so we never overwrite it.
+    else if (v.reason === 'newer') app.loadError = 'newer';
   } catch {
     /* ignore a write we cannot read */
   }

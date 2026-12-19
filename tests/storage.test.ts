@@ -62,6 +62,20 @@ describe('load and save', () => {
     expect(st.getItem(STORAGE_KEY)).toBeNull();
   });
 
+  it('refuses to touch a broken document it cannot back up', () => {
+    const st = new MemoryStorage();
+    st.setItem(STORAGE_KEY, '{broken');
+    const full = Object.assign(Object.create(st), {
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+      getItem: (k: string) => st.getItem(k),
+      removeItem: (k: string) => st.removeItem(k),
+    }) as Storage;
+    expect(load(full, 'en', now).error).toBe('locked');
+    expect(st.getItem(STORAGE_KEY)).toBe('{broken');
+  });
+
   it('reports a newer document and leaves it in place', () => {
     const st = new MemoryStorage();
     const raw = JSON.stringify({ ...sample(), version: 2 });
@@ -85,6 +99,8 @@ describe('validateDoc', () => {
     ['too precise quantity', (d: any) => (d.sessions[0].items[0].quantity = 1.0005)],
     ['missing quantity', (d: any) => delete d.sessions[0].items[0].quantity],
     ['bad date', (d: any) => (d.sessions[0].date = '19/12/2026')],
+    ['impossible date', (d: any) => (d.sessions[0].date = '2026-02-31')],
+    ['price over the limit', (d: any) => (d.sessions[0].items[0].priceCents = 1_000_000_000)],
     ['bad lang', (d: any) => (d.settings.lang = 'fr')],
     ['duplicate session', (d: any) => d.sessions.push(d.sessions[0])],
     ['html in id', (d: any) => (d.sessions[0].id = 'x'.repeat(65))],

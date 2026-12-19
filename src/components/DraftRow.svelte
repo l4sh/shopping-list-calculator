@@ -15,15 +15,72 @@
   let row: HTMLDivElement | undefined = $state();
   let nameInput: HTMLInputElement | undefined = $state();
 
+  // The session prop is gone by the time teardown runs; keep the last one seen.
+  let lastSession: Session | undefined;
+  $effect.pre(() => {
+    lastSession = session;
+  });
+  const target = (): Session | undefined => session ?? lastSession;
+
+  const DRAFT_KEY = 'slc:draft';
+  const pending = () => name.trim() !== '' || price.trim() !== '' || qty.trim() !== '';
+
+  // A draft typed before the app was backgrounded and killed comes back on the next launch.
+  function restoreDraft() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
+      if (saved?.sessionId === target()?.id) {
+        name = String(saved.name ?? '');
+        qty = String(saved.qty ?? '');
+        price = String(saved.price ?? '');
+      }
+    } catch {
+      /* no saved draft */
+    }
+  }
+  restoreDraft();
+
+  function rememberDraft() {
+    try {
+      if (pending()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ sessionId: target()?.id, name, qty, price }));
+      else localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  $effect(() => {
+    // Switching apps keeps the draft as typed; closing the page or leaving the session saves it.
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') rememberDraft();
+    };
+    const onHide = () => {
+      if (pending()) commit(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onHide);
+      onHide();
+    };
+  });
+
   function commit(refocus: boolean) {
     priceInvalid = !parsePrice(price).ok;
     qtyInvalid = !parseQuantity(qty).ok;
-    if (priceInvalid || qtyInvalid) return;
-    const r = commitDraft(session, name, price, new Date(), qty);
+    if (priceInvalid || qtyInvalid) {
+      rememberDraft();
+      return;
+    }
+    const s = target();
+    if (!s) return;
+    const r = commitDraft(s, name, price, new Date(), qty);
     if (r.kind === 'added') {
       persist();
       name = qty = price = '';
     }
+    rememberDraft();
     if (refocus) nameInput?.focus();
   }
 
@@ -37,6 +94,8 @@
   function onfocusout(e: FocusEvent) {
     const next = e.relatedTarget as Node | null;
     if (next && row?.contains(next)) return;
+    // The window lost focus (another app, a notification): keep the draft as typed.
+    if (!document.hasFocus() || document.visibilityState === 'hidden') return;
     commit(false);
   }
 </script>

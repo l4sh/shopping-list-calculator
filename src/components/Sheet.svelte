@@ -13,7 +13,11 @@
 
   $effect(() => {
     if (!dlg) return;
-    if (open && !dlg.open) dlg.showModal();
+    if (open && !dlg.open) {
+      dlg.showModal();
+      // Start on the heading so no field grabs focus (and the phone keyboard) on open.
+      dlg.querySelector<HTMLElement>('h2')?.focus();
+    }
     if (!open && dlg.open) dlg.close();
   });
 </script>
@@ -29,7 +33,7 @@
 >
   {#if open}
     <div class="wrap">
-      <h2 {id}>{title}</h2>
+      <h2 {id} tabindex="-1">{title}</h2>
       <div class="body">{@render children()}</div>
       {#if footer}<div class="footer">{@render footer()}</div>{/if}
     </div>
@@ -41,6 +45,9 @@
     display: flex;
     flex-direction: column;
     max-height: 92dvh;
+  }
+  h2:focus {
+    outline: none;
   }
   h2 {
     padding: 1rem 1.25rem 0.75rem;

@@ -19,6 +19,14 @@
   let menuButton: HTMLButtonElement | undefined = $state();
   let menu: HTMLDivElement | undefined = $state();
   let editing = false;
+  // The item prop is gone by the time teardown runs; keep the last one seen.
+  let lastItem: Item | undefined;
+  $effect.pre(() => {
+    lastItem = item;
+  });
+  // Field values when editing began: fields the user did not touch keep the latest stored value,
+  // so a change saved by another tab meanwhile is not written back over.
+  let orig = { name: '', qty: '', price: '' };
 
   // Show the stored values whenever they change, unless the user is typing in this row.
   $effect(() => {
@@ -35,14 +43,23 @@
   const returned = $derived(item.returnedAt !== null);
 
   function revert() {
-    name = item.name;
-    qty = formatQuantity(item.quantity);
-    price = fmtPrice(item.priceCents);
+    const it = item ?? lastItem;
+    if (!it) return;
+    name = it.name;
+    qty = formatQuantity(it.quantity);
+    price = fmtPrice(it.priceCents);
     invalid = false;
   }
 
   function commit(onInvalid: 'mark' | 'revert') {
-    const r = editItem(item, name, price, qty);
+    const it = item ?? lastItem;
+    if (!it) return false;
+    const r = editItem(
+      it,
+      name === orig.name ? it.name : name,
+      price === orig.price ? fmtPrice(it.priceCents) : price,
+      qty === orig.qty ? formatQuantity(it.quantity) : qty,
+    );
     if (r === 'invalid') {
       if (onInvalid === 'mark') invalid = true;
       else revert();
@@ -50,6 +67,7 @@
     }
     if (r === 'saved') persist();
     revert();
+    orig = { name, qty, price };
     return true;
   }
 
@@ -64,7 +82,10 @@
   }
 
   function onfocusin(e: FocusEvent) {
-    if ((e.target as HTMLElement).tagName === 'INPUT') editing = true;
+    if ((e.target as HTMLElement).tagName === 'INPUT' && !editing) {
+      editing = true;
+      orig = { name, qty, price };
+    }
   }
 
   function onfocusout(e: FocusEvent) {
@@ -75,6 +96,21 @@
       commit('revert');
     }
   }
+
+  // Leaving the session or closing the page mid-edit still saves the edit.
+  $effect(() => {
+    const onHide = () => {
+      if (editing) {
+        editing = false;
+        commit('revert');
+      }
+    };
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      onHide();
+    };
+  });
 
   /* ---------- menu ---------- */
 

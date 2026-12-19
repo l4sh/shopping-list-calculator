@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { app, navigate, persist, requestPersistence, t } from '../lib/app.svelte';
+  import { app, isReadOnly, navigate, persist, requestPersistence, saveDoc, t } from '../lib/app.svelte';
   import { ask } from '../lib/dialog.svelte';
   import { formatDate } from '../lib/i18n';
   import { formatCents } from '../lib/money';
   import { createSession, localDate, sessionsNewestFirst, storeName, totals } from '../lib/model';
-  import { applyImport, exportFileName, planImport, serialize } from '../lib/storage';
+  import { applyImport, exportFileName, MAX_IMPORT_BYTES, planImport, serialize, type ImportPlan } from '../lib/storage';
+  import type { Doc } from '../lib/types';
   import type { Lang } from '../lib/types';
 
   const sessions = $derived(sessionsNewestFirst(app.doc));
@@ -43,8 +44,10 @@
     input.value = '';
     if (!file) return;
     const alert = (title: string) => ask({ title, confirmLabel: t('ok'), cancelLabel: null });
-    if (file.size > 5_000_000) return alert(t('importInvalid'));
-    const check = planImport(app.doc, await file.text());
+    if (isReadOnly()) return;
+    if (file.size > MAX_IMPORT_BYTES) return alert(t('importInvalid'));
+    const text = await file.text();
+    const check = planImport(app.doc, text);
     if (!check.ok) return alert(t(check.reason === 'newer' ? 'importNewer' : 'importInvalid'));
     const p = check.plan;
     if (p.addSessions + p.replaceSessions + p.addStores + p.replaceStores === 0) {
@@ -61,8 +64,19 @@
       cancelLabel: t('cancel'),
     });
     if (!ok) return;
-    applyImport(app.doc, p.incoming);
-    persist();
+    // Another tab may have changed the data while the dialog was open: plan again.
+    const again = planImport(app.doc, text);
+    const same = (a: ImportPlan, b: ImportPlan) =>
+      a.addSessions === b.addSessions &&
+      a.replaceSessions === b.replaceSessions &&
+      a.addStores === b.addStores &&
+      a.replaceStores === b.replaceStores;
+    if (!again.ok || !same(p, again.plan)) return alert(t('importChanged'));
+    // Merge into a copy and show it only once it is saved.
+    const next = $state.snapshot(app.doc) as Doc;
+    applyImport(next, again.plan.incoming);
+    if (!saveDoc(next)) return alert(t('saveFailed'));
+    app.doc = next;
     requestPersistence();
   }
 </script>

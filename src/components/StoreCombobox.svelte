@@ -82,7 +82,7 @@
       aria-activedescendant={open && active >= 0 ? `store-opt-${active}` : undefined}
       placeholder={t('searchStores')}
       bind:value={query}
-      onfocus={() => (open = true)}
+      onclick={() => (open = true)}
       oninput={() => {
         dirty = true;
         open = true;

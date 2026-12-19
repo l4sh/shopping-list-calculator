@@ -6,7 +6,13 @@ const scope = self.registration.scope;
 
 self.addEventListener('install', (event) => {
   // No skipWaiting: a new version takes over once every window of the old one has closed.
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new URL(a, scope).href))));
+  // cache: 'reload' skips the HTTP cache, so an older index.html can never be stored next to
+  // this build's hashed assets.
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((a) => new Request(new URL(a, scope), { cache: 'reload' })))),
+  );
 });
 
 self.addEventListener('activate', (event) => {

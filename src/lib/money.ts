@@ -61,6 +61,8 @@ export function parseQuantity(input: string): QuantityParse {
 
 /** Line total in cents: unit price times quantity, rounded to the cent. */
 export const lineCents = (priceCents: number | null, quantity: number): number =>
-  priceCents === null ? 0 : Math.round((priceCents * Math.round(quantity * 1000)) / 1000);
+  priceCents === null
+    ? 0
+    : Number((BigInt(priceCents) * BigInt(Math.round(quantity * 1000)) + 500n) / 1000n);
 
 export const formatQuantity = (q: number): string => qty.format(q);

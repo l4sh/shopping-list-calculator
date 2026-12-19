@@ -10,7 +10,9 @@
 
   const selected = new SvelteSet<string>();
   const items = $derived(cartItems(session));
-  const est = $derived(returnEstimate(session, selected));
+  // Ignore selections whose item left the cart (another tab returned or deleted it).
+  const chosen = $derived(new Set(items.filter((i) => selected.has(i.id)).map((i) => i.id)));
+  const est = $derived(returnEstimate(session, chosen));
 
   $effect(() => {
     if (!open) selected.clear();
@@ -22,7 +24,7 @@
   }
 
   function apply() {
-    applyReturn(session, selected, new Date());
+    applyReturn(session, chosen, new Date());
     persist();
     open = false;
   }
@@ -66,7 +68,7 @@
 
   {#snippet footer()}
     <button type="button" class="btn secondary" onclick={() => (open = false)}>{t('cancel')}</button>
-    <button type="button" class="btn" disabled={selected.size === 0} onclick={apply}>{t('applyReturn')}</button>
+    <button type="button" class="btn" disabled={chosen.size === 0} onclick={apply}>{t('applyReturn')}</button>
   {/snippet}
 </Sheet>
 

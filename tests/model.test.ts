@@ -73,6 +73,8 @@ describe('quantity', () => {
     expect(lineCents(499, 1.5)).toBe(749); // 748.5 rounds half up
     expect(lineCents(333, 0.1)).toBe(33);
     expect(lineCents(null, 4)).toBe(0);
+    // Exact at the limits: 9,999,999.99 x 9998.501 = 99,985,009,900.01499
+    expect(lineCents(999_999_999, 9998.501)).toBe(9_998_500_990_001);
   });
 
   it('formats without trailing zeros', () => {

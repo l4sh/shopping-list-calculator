@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { app, startRouter, t } from './lib/app.svelte';
+  import { app, isReadOnly, startRouter, t } from './lib/app.svelte';
+  import type { Key } from './lib/i18n';
   import ConfirmHost from './components/ConfirmHost.svelte';
   import Home from './views/Home.svelte';
   import SessionView from './views/SessionView.svelte';
@@ -7,6 +8,13 @@
   startRouter();
 
   let corruptDismissed = $state(false);
+
+  const messages: Record<NonNullable<typeof app.loadError>, Key> = {
+    newer: 'loadNewer',
+    corrupt: 'loadCorrupt',
+    locked: 'loadLocked',
+    unavailable: 'storageUnavailable',
+  };
 
   const session = $derived(
     app.view.name === 'session' ? app.doc.sessions.find((s) => s.id === (app.view as { sessionId: string }).sessionId) : undefined,
@@ -19,16 +27,21 @@
 </script>
 
 <div class="page">
-  {#if app.loadError === 'newer' || (app.loadError === 'corrupt' && !corruptDismissed)}
+  {#if app.loadError && !(app.loadError === 'corrupt' && corruptDismissed)}
     <div class="banner" role="alert">
-      <p>{t(app.loadError === 'newer' ? 'loadNewer' : 'loadCorrupt')}</p>
+      <p>{t(messages[app.loadError])}</p>
       {#if app.loadError === 'corrupt'}
         <button type="button" class="btn text" onclick={() => (corruptDismissed = true)}>{t('ok')}</button>
       {/if}
     </div>
   {/if}
+  {#if app.saveFailed}
+    <div class="banner" role="alert"><p>{t('saveFailed')}</p></div>
+  {/if}
 
-  {#if session}
+  {#if isReadOnly()}
+    <!-- Nothing can be saved without overwriting data we cannot read: no editing at all. -->
+  {:else if session}
     {#key session.id}
       <SessionView {session} />
     {/key}
