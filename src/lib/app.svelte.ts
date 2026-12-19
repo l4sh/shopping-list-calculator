@@ -53,7 +53,8 @@ function parseHash(hash: string): View | null {
 const hashFor = (v: View): string => (v.name === 'session' ? `#/s/${v.sessionId}` : '#/');
 
 function show(v: View): void {
-  if (v.name === 'session' && !app.doc.sessions.some((s) => s.id === v.sessionId)) {
+  const id = v.name === 'session' ? v.sessionId : null;
+  if (id !== null && !app.doc.sessions.some((s) => s.id === id)) {
     v = { name: 'home' };
     history.replaceState(null, '', hashFor(v));
   }
